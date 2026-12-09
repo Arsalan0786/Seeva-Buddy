@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -41,6 +41,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const closeDrawerBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    closeDrawerBtnRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        mobileMenuBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -84,11 +99,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setMobileMenuOpen(false);
   };
 
+  const activeNavLabel =
+    navItems.find((item) => item.id === route)?.label ?? route.replace(/-/g, ' ');
+
   return (
     <div
       className="min-h-screen flex"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
     >
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {activeNavLabel} view active
+      </div>
       {/* Desktop Collapsible Sidebar */}
       <aside
         className={`hidden lg:flex flex-col border-r shrink-0 h-screen sticky top-0 transition-all duration-200 no-print ${
@@ -116,10 +140,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
             className="p-2 rounded-lg hover:opacity-80 cursor-pointer shrink-0"
             style={{ color: 'var(--text-muted)' }}
           >
-            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+            {collapsed ? (
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            )}
           </button>
         </div>
 
@@ -135,6 +164,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
+                aria-current={active ? 'page' : undefined}
                 title={collapsed ? item.label : undefined}
                 className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer"
                 style={{
@@ -143,11 +173,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }}
               >
                 <span className="flex items-center gap-3 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </span>
                 {!collapsed && item.badge && item.badge > 0 ? (
                   <span
+                    aria-label={`${item.badge} pending`}
                     className="font-mono-tabular text-xs font-semibold shrink-0"
                     style={{ color: 'var(--accent-primary)' }}
                   >
@@ -182,10 +213,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex no-print">
+        <div
+          id="mobile-nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Workspace navigation"
+          className="fixed inset-0 z-50 lg:hidden flex no-print"
+        >
           <div
+            aria-hidden="true"
             className="fixed inset-0 bg-slate-950/50"
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              mobileMenuBtnRef.current?.focus();
+            }}
           />
           <aside
             className="relative w-72 max-w-[85vw] h-full flex flex-col border-r z-10"
@@ -197,15 +238,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <span className="font-display font-bold text-sm">{t(language, 'brandName')}</span>
               <button
+                ref={closeDrawerBtnRef}
                 type="button"
-                onClick={() => setMobileMenuOpen(false)}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  mobileMenuBtnRef.current?.focus();
+                }}
                 aria-label="Close navigation menu"
                 className="p-2 rounded-lg cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
-            <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+            <nav aria-label="Mobile navigation" className="flex-1 p-3 space-y-1 overflow-y-auto">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = route === item.id;
@@ -213,6 +258,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => handleNavClick(item.id)}
                     className="w-full flex items-center justify-between px-3 py-3 rounded-lg text-sm font-medium cursor-pointer"
                     style={{
@@ -221,7 +267,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     }}
                   >
                     <span className="flex items-center gap-3">
-                      <Icon className="w-4 h-4" />
+                      <Icon className="w-4 h-4" aria-hidden="true" />
                       {item.label}
                     </span>
                     {item.badge && item.badge > 0 ? (
@@ -255,13 +301,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <div className="flex items-center gap-3 min-w-0">
             <button
+              ref={mobileMenuBtnRef}
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
               className="lg:hidden p-2 rounded-lg cursor-pointer"
               style={{ color: 'var(--text-primary)' }}
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
             <div className="min-w-0">
               <p className="text-sm font-semibold truncate">
@@ -368,7 +417,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        <main className="flex-1 p-4 lg:p-8 max-w-[1320px] w-full mx-auto">{children}</main>
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 lg:p-8 max-w-[1320px] w-full mx-auto">
+          {children}
+        </main>
       </div>
     </div>
   );

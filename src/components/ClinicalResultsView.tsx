@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -43,6 +43,35 @@ export function ClinicalResultsView() {
           ? 'sources'
           : 'overview',
   );
+
+  useEffect(() => {
+    if (route === 'evidence') setActiveTab('evidence');
+    else if (route === 'referral-note') setActiveTab('referral');
+    else if (route === 'audio-review' || route === 'anc-review') setActiveTab('sources');
+  }, [route]);
+
+  const resultTabs = [
+    { id: 'overview' as const, label: 'Danger Sign Checklist & Summary' },
+    { id: 'evidence' as const, label: 'Evidence Verification Audit' },
+    { id: 'referral' as const, label: 'Hospital Referral Note' },
+    { id: 'sources' as const, label: 'Original Audio & ANC Card' },
+  ];
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const idx = resultTabs.findIndex((item) => item.id === activeTab);
+    if (idx < 0) return;
+    let nextIdx = idx;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % resultTabs.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + resultTabs.length) % resultTabs.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = resultTabs.length - 1;
+    else return;
+    e.preventDefault();
+    const nextTab = resultTabs[nextIdx];
+    setActiveTab(nextTab.id);
+    document.getElementById(`result-tab-${nextTab.id}`)?.focus();
+  };
+
   const [destinationHospital, setDestinationHospital] = useState('Civil Hospital Ludhiana (CEmOC)');
   const [clinicianConfirmedNotes, setClinicianConfirmedNotes] = useState('');
 
@@ -245,39 +274,46 @@ export function ClinicalResultsView() {
         </div>
       </section>
 
-      {/* Segmented Section Switcher */}
+      {/* Segmented Section Switcher (WAI-ARIA Tabs Pattern) */}
       <div
         role="tablist"
         aria-label="Clinical result views"
+        onKeyDown={handleTabKeyDown}
         className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg border no-print"
         style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-subtle)' }}
       >
-        {[
-          { id: 'overview' as const, label: 'Danger Sign Checklist & Summary' },
-          { id: 'evidence' as const, label: 'Evidence Verification Audit' },
-          { id: 'referral' as const, label: 'Hospital Referral Note' },
-          { id: 'sources' as const, label: 'Original Audio & ANC Card' },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            role="tab"
-            type="button"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className="px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
-            style={{
-              backgroundColor: activeTab === tab.id ? 'var(--bg-surface)' : 'transparent',
-              color: activeTab === tab.id ? 'var(--text-primary)' : 'var(--text-secondary)',
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
+        {resultTabs.map((tab) => {
+          const isSelected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              id={`result-tab-${tab.id}`}
+              role="tab"
+              type="button"
+              tabIndex={isSelected ? 0 : -1}
+              aria-selected={isSelected}
+              aria-controls={`result-panel-${tab.id}`}
+              onClick={() => setActiveTab(tab.id)}
+              className="px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
+              style={{
+                backgroundColor: isSelected ? 'var(--bg-surface)' : 'transparent',
+                color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* TAB 1: Checklist, Summary & Optional MaterniQ */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div
+          id="result-panel-overview"
+          role="tabpanel"
+          aria-labelledby="result-tab-overview"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6"
+        >
           <div className="lg:col-span-8 space-y-6">
             {/* Danger Sign Checklist */}
             <section
@@ -306,11 +342,13 @@ export function ClinicalResultsView() {
                 {assessment.findings.map((finding) => {
                   const isOpen = expandedRuleId === finding.ruleId;
                   const ver = verMap.get(finding.ruleId);
+                  const detailsId = `finding-details-${finding.ruleId}`;
                   return (
                     <div key={finding.ruleId + finding.indicatorKey} className="p-4">
                       <button
                         type="button"
                         aria-expanded={isOpen}
+                        aria-controls={detailsId}
                         onClick={() => setExpandedRuleId(isOpen ? null : finding.ruleId)}
                         className="w-full text-left flex items-start justify-between gap-4 cursor-pointer"
                       >
@@ -335,14 +373,15 @@ export function ClinicalResultsView() {
                           </div>
                         </div>
                         {isOpen ? (
-                          <ChevronUp className="w-4 h-4 shrink-0 mt-1" style={{ color: 'var(--text-muted)' }} />
+                          <ChevronUp className="w-4 h-4 shrink-0 mt-1" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
                         ) : (
-                          <ChevronDown className="w-4 h-4 shrink-0 mt-1" style={{ color: 'var(--text-muted)' }} />
+                          <ChevronDown className="w-4 h-4 shrink-0 mt-1" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
                         )}
                       </button>
 
                       {isOpen && (
                         <div
+                          id={detailsId}
                           className="mt-3 pt-3 border-t text-xs space-y-2"
                           style={{ borderColor: 'var(--border-subtle)' }}
                         >
@@ -483,6 +522,9 @@ export function ClinicalResultsView() {
       {/* TAB 2: Dedicated Evidence & Explainability Panel */}
       {activeTab === 'evidence' && (
         <section
+          id="result-panel-evidence"
+          role="tabpanel"
+          aria-labelledby="result-tab-evidence"
           className="rounded-xl border p-6 space-y-4"
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
@@ -555,6 +597,9 @@ export function ClinicalResultsView() {
       {/* TAB 3: Structured Hospital Referral Note + Create & Track */}
       {activeTab === 'referral' && (
         <section
+          id="result-panel-referral"
+          role="tabpanel"
+          aria-labelledby="result-tab-referral"
           className="rounded-xl border p-6 space-y-6 print-surface"
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
@@ -699,7 +744,12 @@ export function ClinicalResultsView() {
 
       {/* TAB 4: Original Audio Transcript & Uploaded ANC Card Review */}
       {activeTab === 'sources' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div
+          id="result-panel-sources"
+          role="tabpanel"
+          aria-labelledby="result-tab-sources"
+          className="grid grid-cols-1 lg:grid-cols-2 gap-6"
+        >
           <section
             className="rounded-xl border p-5 space-y-3"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}

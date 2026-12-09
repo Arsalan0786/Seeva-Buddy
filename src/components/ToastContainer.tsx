@@ -8,9 +8,10 @@ export function ToastContainer() {
   return (
     <div
       className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 no-print"
-      aria-live="polite"
+      aria-label="Notifications"
     >
       {toasts.map((toast) => {
+        const isError = toast.tone === 'error';
         const Icon =
           toast.tone === 'success'
             ? CheckCircle2
@@ -28,7 +29,9 @@ export function ToastContainer() {
         return (
           <div
             key={toast.id}
-            role="status"
+            role={isError ? 'alert' : 'status'}
+            aria-live={isError ? 'assertive' : 'polite'}
+            aria-atomic="true"
             className="rounded-xl border p-3.5 shadow-sm flex items-start gap-3 transition-all"
             style={{
               backgroundColor: 'var(--bg-surface)',
@@ -36,7 +39,7 @@ export function ToastContainer() {
               color: 'var(--text-primary)',
             }}
           >
-            <Icon className="w-4 h-4 mt-0.5 shrink-0" style={{ color: iconColor }} />
+            <Icon className="w-4 h-4 mt-0.5 shrink-0" style={{ color: iconColor }} aria-hidden="true" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium leading-snug">{toast.title}</p>
               {toast.description && (
@@ -48,11 +51,11 @@ export function ToastContainer() {
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
-              aria-label="Dismiss notification"
+              aria-label={`Dismiss notification: ${toast.title}`}
               className="p-1 rounded-md hover:opacity-80 cursor-pointer shrink-0"
               style={{ color: 'var(--text-muted)' }}
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         );

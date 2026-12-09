@@ -244,19 +244,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  // Apply Light / Dark / System + Palette tokens to <html>
+  // Apply Light / Dark / System + Palette tokens + document lang to <html>
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const isDark = appearance === 'dark' || (appearance === 'system' && media.matches);
       document.documentElement.classList.toggle('dark', isDark);
       document.documentElement.setAttribute('data-palette', palette);
+      document.documentElement.lang = language;
       setResolvedDark(isDark);
     };
     apply();
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
-  }, [appearance, palette]);
+  }, [appearance, palette, language]);
 
   // Persist theme & language preferences
   const setAppearance = useCallback((mode: AppearanceMode) => {

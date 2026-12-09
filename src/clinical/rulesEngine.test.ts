@@ -9,6 +9,7 @@ import {
   reconcileVerificationWithFindings,
 } from './rulesEngine';
 import { computeMaterniQProfile } from './materniq';
+import { runSimulatedVoiceAnalysis } from '../../server/aiPipeline';
 import type { ANCCardExtractionResult, VoiceExtractionResult } from '../types/clinical';
 
 function makeEmptyVoice(overrides?: Partial<VoiceExtractionResult>): VoiceExtractionResult {
@@ -291,4 +292,79 @@ test('MaterniQ exploratory risk cluster computes cleanly and never overrides EME
   assert.equal(mq.available, true);
   assert.equal(mq.clusterId, 0); // Low-variance vitals cluster
   assert.equal(evalResult.provisionalTriageCategory, 'EMERGENCY'); // Acute bleeding STILL EMERGENCY!
+});
+
+test('Simulated multilingual voice extraction detects Hindi/Punjabi positive symptoms and explicit negations accurately', () => {
+  const res = runSimulatedVoiceAnalysis(
+    'Patient keh rahi hai ke bachay ki movement kal se kam ho gayi hai, lekin koi bleeding nahi hai aur no headache.',
+  );
+  assert.equal(res.languageDetected, 'Hindi/Punjabi mixed');
+  assert.equal(res.reportedSymptoms.reduced_fetal_movement, true);
+  assert.equal(res.reportedSymptoms.vaginal_bleeding, false);
+  assert.equal(res.reportedSymptoms.severe_headache, false);
+  assert.equal(res.reportedSymptoms.convulsions, null);
+  assert.ok(res.negatedSymptoms.includes('vaginal_bleeding'));
+  assert.ok(res.symptomQuotes.reduced_fetal_movement?.includes('bachay ki movement'));
+});
+
+test('Clinician manual vitals override low-confidence OCR values with verified confidence', () => {
+  const anc = makeEmptyANC({
+    blood_pressure: { systolic: 168, diastolic: 112, unit: 'mmHg', source_quote: 'smudged', confidence: 0.38 },
+    hemoglobin: { value: null, unit: 'g/dL', source_quote: null, confidence: 0 },
+    gestational_age_weeks: { value: 32, source_quote: '32 wks', confidence: 0.9 },
+  });
+  const normalized = normalizeClinicalInputs({
+    voiceData: null,
+    ancData: anc,
+    manual: {
+      systolicBp: 146,
+      diastolicBp: 94,
+      hemoglobin: 10.4,
+    },
+  });
+  assert.equal(normalized.systolicBp.value, 146);
+  assert.equal(normalized.systolicBp.source, 'manual_entry');
+  assert.equal(normalized.systolicBp.confidence, 1);
+  assert.equal(normalized.hemoglobin.value, 10.4);
+  const evalResult = evaluateClinicalRules(normalized);
+  assert.equal(evalResult.provisionalTriageCategory, 'URGENT');
+  assert.ok(evalResult.findings.some((f) => f.ruleId === 'WHO-HTN-002' && f.status === 'verified'));
+  assert.ok(evalResult.findings.every((f) => f.ruleId !== 'WHO-HTN-001' || f.status !== 'verified'));
+});
+
+test('Disabled governance rules are skipped during deterministic evaluation', () => {
+  const anc = makeEmptyANC({
+    blood_pressure: { systolic: 118, diastolic: 76, unit: 'mmHg', source_quote: '118/76', confidence: 0.95 },
+    hemoglobin: { value: 9.6, unit: 'g/dL', source_quote: 'Hb 9.6', confidence: 0.94 },
+    gestational_age_weeks: { value: 30, source_quote: '30 wks', confidence: 0.95 },
+  });
+  const normalized = normalizeClinicalInputs({ voiceData: null, ancData: anc });
+  const customRules = DEFAULT_CLINICAL_RULES.map((r) =>
+    r.ruleId === 'MOHFW-ANM-011' ? { ...r, enabled: false } : r,
+  );
+  const evalResult = evaluateClinicalRules(normalized, customRules);
+  assert.equal(evalResult.findings.some((f) => f.ruleId === 'MOHFW-ANM-011'), false);
+  assert.equal(evalResult.provisionalTriageCategory, 'ROUTINE');
+});
+
+test('Boundary thresholds: BP 160/110 and Hb 6.9 trigger EMERGENCY while BP 140/90 and Hb 7.0 trigger URGENT', () => {
+  const emergencyAnc = makeEmptyANC({
+    blood_pressure: { systolic: 160, diastolic: 100, unit: 'mmHg', source_quote: '160/100', confidence: 0.95 },
+    hemoglobin: { value: 6.9, unit: 'g/dL', source_quote: '6.9', confidence: 0.95 },
+    gestational_age_weeks: { value: 34, source_quote: '34w', confidence: 0.95 },
+  });
+  const emergencyEval = evaluateClinicalRules(normalizeClinicalInputs({ voiceData: null, ancData: emergencyAnc }));
+  assert.equal(emergencyEval.provisionalTriageCategory, 'EMERGENCY');
+  assert.ok(emergencyEval.findings.some((f) => f.ruleId === 'WHO-HTN-001' && f.status === 'verified'));
+  assert.ok(emergencyEval.findings.some((f) => f.ruleId === 'MOHFW-ANM-010' && f.status === 'verified'));
+
+  const urgentAnc = makeEmptyANC({
+    blood_pressure: { systolic: 140, diastolic: 90, unit: 'mmHg', source_quote: '140/90', confidence: 0.95 },
+    hemoglobin: { value: 7.0, unit: 'g/dL', source_quote: '7.0', confidence: 0.95 },
+    gestational_age_weeks: { value: 34, source_quote: '34w', confidence: 0.95 },
+  });
+  const urgentEval = evaluateClinicalRules(normalizeClinicalInputs({ voiceData: null, ancData: urgentAnc }));
+  assert.equal(urgentEval.provisionalTriageCategory, 'URGENT');
+  assert.ok(urgentEval.findings.some((f) => f.ruleId === 'WHO-HTN-002' && f.status === 'verified'));
+  assert.ok(urgentEval.findings.some((f) => f.ruleId === 'MOHFW-ANM-011' && f.status === 'verified'));
 });

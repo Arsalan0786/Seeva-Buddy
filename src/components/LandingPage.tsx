@@ -22,6 +22,9 @@ export function LandingPage() {
       className="min-h-screen flex flex-col"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
     >
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       {/* Strict 3-Zone Top Bar Contract */}
       <header
         className="sticky top-0 z-30 border-b backdrop-blur-md"
@@ -75,7 +78,7 @@ export function LandingPage() {
         </div>
       </header>
 
-      <main className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1">
         {/* Hero Split — items-stretch for balanced height */}
         <section className="max-w-7xl mx-auto px-6 pt-12 pb-16 lg:pt-20 lg:pb-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">

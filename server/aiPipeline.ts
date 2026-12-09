@@ -39,6 +39,16 @@ function getAiClient(): GoogleGenAI {
   return cachedClient;
 }
 
+function safeJsonParse<T>(raw: string | undefined, fallback: T): T {
+  try {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return fallback;
+    return JSON.parse(trimmed) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 /**
  * Service 1 — Audio Processing & Multilingual Clinical Extraction
  */
@@ -60,22 +70,24 @@ export async function transcribeAndAnalyzeVoice(params: {
 
   // Step 1A: If raw audio provided, transcribe via gemini-3.5-transcribe preserving Hindi/Punjabi/English
   if (audioBase64 && mimeType) {
-    const transcribeRes = await ai.models.generateContent({
-      model: 'gemini-3.5-transcribe',
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              mimeType,
-              data: audioBase64,
+    const transcribeRes = await callWithTransientRetry(() =>
+      ai.models.generateContent({
+        model: 'gemini-3.5-transcribe',
+        contents: {
+          parts: [
+            {
+              inlineData: {
+                mimeType,
+                data: audioBase64,
+              },
             },
-          },
-          {
-            text: 'Transcribe this maternal healthcare voice recording verbatim in its original language (Hindi, Punjabi, English, or mixed). Do not translate or omit hesitations or negations.',
-          },
-        ],
-      },
-    });
+            {
+              text: 'Transcribe this maternal healthcare voice recording verbatim in its original language (Hindi, Punjabi, English, or mixed). Do not translate or omit hesitations or negations.',
+            },
+          ],
+        },
+      }),
+    );
     const transcribed = (transcribeRes.text || '').trim();
     if (transcribed) {
       originalTranscript = transcribed;
@@ -87,8 +99,9 @@ export async function transcribeAndAnalyzeVoice(params: {
   }
 
   // Step 1B: Extract structured symptoms, exact quotes, negations, and uncertainty via gemini-4-hydrogen
-  const structuredRes = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+  const structuredRes = await callWithTransientRetry(() =>
+    ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
     contents: `Analyze this maternal frontline healthcare voice transcript and extract structured clinical observations.
 CRITICAL RULES:
 - Preserve originalTranscript verbatim.
@@ -138,12 +151,14 @@ ${originalTranscript}
         },
       },
     },
-  });
+    }),
+  );
 
-  const parsed = JSON.parse((structuredRes.text || '{}').trim());
+  const parsed = safeJsonParse<Record<string, unknown>>(structuredRes.text, {});
+  const reported = (parsed.reportedSymptoms ?? {}) as Record<string, boolean | null | undefined>;
   const quotesRecord: Record<string, string> = {};
   if (Array.isArray(parsed.symptomQuotesList)) {
-    for (const item of parsed.symptomQuotesList) {
+    for (const item of parsed.symptomQuotesList as Array<{ key?: string; exactQuote?: string }>) {
       if (item?.key && typeof item?.exactQuote === 'string' && originalTranscript.toLowerCase().includes(item.exactQuote.toLowerCase())) {
         quotesRecord[item.key] = item.exactQuote;
       }
@@ -152,21 +167,27 @@ ${originalTranscript}
 
   return {
     originalTranscript,
-    normalizedEnglishTranscript: parsed.normalizedEnglishTranscript || originalTranscript,
-    languageDetected: parsed.languageDetected || 'Multilingual',
+    normalizedEnglishTranscript:
+      typeof parsed.normalizedEnglishTranscript === 'string' && parsed.normalizedEnglishTranscript
+        ? parsed.normalizedEnglishTranscript
+        : originalTranscript,
+    languageDetected:
+      typeof parsed.languageDetected === 'string' && parsed.languageDetected
+        ? parsed.languageDetected
+        : 'Multilingual',
     reportedSymptoms: {
-      severe_headache: parsed.reportedSymptoms?.severe_headache ?? null,
-      visual_disturbances: parsed.reportedSymptoms?.visual_disturbances ?? null,
-      vaginal_bleeding: parsed.reportedSymptoms?.vaginal_bleeding ?? null,
-      reduced_fetal_movement: parsed.reportedSymptoms?.reduced_fetal_movement ?? null,
-      convulsions: parsed.reportedSymptoms?.convulsions ?? null,
-      severe_abdominal_pain: parsed.reportedSymptoms?.severe_abdominal_pain ?? null,
-      fever_or_infection: parsed.reportedSymptoms?.fever_or_infection ?? null,
-      difficulty_breathing: parsed.reportedSymptoms?.difficulty_breathing ?? null,
+      severe_headache: reported.severe_headache ?? null,
+      visual_disturbances: reported.visual_disturbances ?? null,
+      vaginal_bleeding: reported.vaginal_bleeding ?? null,
+      reduced_fetal_movement: reported.reduced_fetal_movement ?? null,
+      convulsions: reported.convulsions ?? null,
+      severe_abdominal_pain: reported.severe_abdominal_pain ?? null,
+      fever_or_infection: reported.fever_or_infection ?? null,
+      difficulty_breathing: reported.difficulty_breathing ?? null,
     },
     symptomQuotes: quotesRecord,
-    negatedSymptoms: Array.isArray(parsed.negatedSymptoms) ? parsed.negatedSymptoms : [],
-    uncertainStatements: Array.isArray(parsed.uncertainStatements) ? parsed.uncertainStatements : [],
+    negatedSymptoms: Array.isArray(parsed.negatedSymptoms) ? (parsed.negatedSymptoms as string[]) : [],
+    uncertainStatements: Array.isArray(parsed.uncertainStatements) ? (parsed.uncertainStatements as string[]) : [],
     aiMode: 'gemini',
   };
 }
@@ -201,92 +222,107 @@ export async function extractAncCardDocument(params: {
   }
 
   const ai = getAiClient();
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: {
-      parts: [
-        {
-          inlineData: {
-            mimeType,
-            data: imageBase64,
+  const response = await callWithTransientRetry(() =>
+    ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType,
+              data: imageBase64,
+            },
           },
-        },
-        {
-          text: `Extract handwritten and printed clinical measurements from this Antenatal Care (ANC) card image.
+          {
+            text: `Extract handwritten and printed clinical measurements from this Antenatal Care (ANC) card image.
 CRITICAL SAFETY RULES:
 - Use null for ANY blank, smudged, illegible, or unavailable measurement.
 - NEVER guess or hallucinate handwritten numbers.
 - Provide exact OCR text in source_quote and a calibrated confidence score between 0.0 and 1.0.
 - Add clear warnings to extraction_warnings whenever a field is blank, smudged, or ambiguous.`,
-        },
-      ],
-    },
-    config: {
-      systemInstruction:
-        'You are a medical document OCR extractor for antenatal care cards. Strict anti-hallucination policy: return null rather than guessing any unreadable number.',
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          blood_pressure: {
-            type: Type.OBJECT,
-            properties: {
-              systolic: { type: Type.NUMBER, nullable: true },
-              diastolic: { type: Type.NUMBER, nullable: true },
-              source_quote: { type: Type.STRING, nullable: true },
-              confidence: { type: Type.NUMBER },
-            },
           },
-          hemoglobin: {
-            type: Type.OBJECT,
-            properties: {
-              value: { type: Type.NUMBER, nullable: true },
-              source_quote: { type: Type.STRING, nullable: true },
-              confidence: { type: Type.NUMBER },
+        ],
+      },
+      config: {
+        systemInstruction:
+          'You are a medical document OCR extractor for antenatal care cards. Strict anti-hallucination policy: return null rather than guessing any unreadable number.',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            blood_pressure: {
+              type: Type.OBJECT,
+              properties: {
+                systolic: { type: Type.NUMBER, nullable: true },
+                diastolic: { type: Type.NUMBER, nullable: true },
+                source_quote: { type: Type.STRING, nullable: true },
+                confidence: { type: Type.NUMBER },
+              },
             },
-          },
-          gestational_age_weeks: {
-            type: Type.OBJECT,
-            properties: {
-              value: { type: Type.NUMBER, nullable: true },
-              source_quote: { type: Type.STRING, nullable: true },
-              confidence: { type: Type.NUMBER },
+            hemoglobin: {
+              type: Type.OBJECT,
+              properties: {
+                value: { type: Type.NUMBER, nullable: true },
+                source_quote: { type: Type.STRING, nullable: true },
+                confidence: { type: Type.NUMBER },
+              },
             },
-          },
-          weight_kg: {
-            type: Type.OBJECT,
-            properties: {
-              value: { type: Type.NUMBER, nullable: true },
-              source_quote: { type: Type.STRING, nullable: true },
-              confidence: { type: Type.NUMBER },
+            gestational_age_weeks: {
+              type: Type.OBJECT,
+              properties: {
+                value: { type: Type.NUMBER, nullable: true },
+                source_quote: { type: Type.STRING, nullable: true },
+                confidence: { type: Type.NUMBER },
+              },
             },
-          },
-          blood_sugar_mg_dl: {
-            type: Type.OBJECT,
-            properties: {
-              value: { type: Type.NUMBER, nullable: true },
-              source_quote: { type: Type.STRING, nullable: true },
-              confidence: { type: Type.NUMBER },
+            weight_kg: {
+              type: Type.OBJECT,
+              properties: {
+                value: { type: Type.NUMBER, nullable: true },
+                source_quote: { type: Type.STRING, nullable: true },
+                confidence: { type: Type.NUMBER },
+              },
             },
-          },
-          temperature_c: {
-            type: Type.OBJECT,
-            properties: {
-              value: { type: Type.NUMBER, nullable: true },
-              source_quote: { type: Type.STRING, nullable: true },
-              confidence: { type: Type.NUMBER },
+            blood_sugar_mg_dl: {
+              type: Type.OBJECT,
+              properties: {
+                value: { type: Type.NUMBER, nullable: true },
+                source_quote: { type: Type.STRING, nullable: true },
+                confidence: { type: Type.NUMBER },
+              },
             },
+            temperature_c: {
+              type: Type.OBJECT,
+              properties: {
+                value: { type: Type.NUMBER, nullable: true },
+                source_quote: { type: Type.STRING, nullable: true },
+                confidence: { type: Type.NUMBER },
+              },
+            },
+            medical_history: { type: Type.ARRAY, items: { type: Type.STRING } },
+            previous_complications: { type: Type.ARRAY, items: { type: Type.STRING } },
+            recorded_symptoms: { type: Type.ARRAY, items: { type: Type.STRING } },
+            extraction_warnings: { type: Type.ARRAY, items: { type: Type.STRING } },
           },
-          medical_history: { type: Type.ARRAY, items: { type: Type.STRING } },
-          previous_complications: { type: Type.ARRAY, items: { type: Type.STRING } },
-          recorded_symptoms: { type: Type.ARRAY, items: { type: Type.STRING } },
-          extraction_warnings: { type: Type.ARRAY, items: { type: Type.STRING } },
         },
       },
-    },
-  });
+    }),
+  );
 
-  const parsed = JSON.parse((response.text || '{}').trim());
+  interface AncCardRawPayload {
+    blood_pressure?: { systolic?: number | null; diastolic?: number | null; source_quote?: string | null; confidence?: number };
+    hemoglobin?: { value?: number | null; source_quote?: string | null; confidence?: number };
+    gestational_age_weeks?: { value?: number | null; source_quote?: string | null; confidence?: number };
+    weight_kg?: { value?: number | null; source_quote?: string | null; confidence?: number };
+    blood_sugar_mg_dl?: { value?: number | null; source_quote?: string | null; confidence?: number };
+    temperature_c?: { value?: number | null; source_quote?: string | null; confidence?: number };
+    medical_history?: string[];
+    previous_complications?: string[];
+    recorded_symptoms?: string[];
+    extraction_warnings?: string[];
+  }
+
+  const parsed = safeJsonParse<AncCardRawPayload>(response.text, {});
   return {
     imageUrls: [],
     blood_pressure: {
@@ -433,7 +469,7 @@ ${JSON.stringify(
       }),
     );
 
-    const rawItems: EvidenceVerificationItem[] = JSON.parse((response.text || '[]').trim());
+    const rawItems = safeJsonParse<EvidenceVerificationItem[]>(response.text, []);
     const combinedSource = `${originalTranscript}\n${ancSourceQuotes.join('\n')}`.toLowerCase();
 
     // Hard programmatic anti-hallucination guard: confirm any returned quote actually exists in sources!
@@ -527,10 +563,12 @@ export async function generateClinicalSummaryText(params: {
 
   try {
     const ai = getAiClient();
-    const res = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Write a concise, objective 3-sentence clinical handoff summary for a receiving obstetric Medical Officer based ONLY on these verified facts. Clearly distinguish reported symptoms, extracted measurements, and missing information. Never diagnose or invent facts.\n\nBase facts:\n${deterministicSummary}\nMissing fields: ${normalized.missingCoreFields.join(', ') || 'None'}`,
-    });
+    const res = await callWithTransientRetry(() =>
+      ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `Write a concise, objective 3-sentence clinical handoff summary for a receiving obstetric Medical Officer based ONLY on these verified facts. Clearly distinguish reported symptoms, extracted measurements, and missing information. Never diagnose or invent facts.\n\nBase facts:\n${deterministicSummary}\nMissing fields: ${normalized.missingCoreFields.join(', ') || 'None'}`,
+      }),
+    );
     return (res.text || deterministicSummary).trim();
   } catch {
     return deterministicSummary;

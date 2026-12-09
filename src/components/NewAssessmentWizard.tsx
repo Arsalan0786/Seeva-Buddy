@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -120,64 +120,66 @@ export function NewAssessmentWizard() {
   const [pipelineStageIdx, setPipelineStageIdx] = useState(-1);
   const [pipelineError, setPipelineError] = useState('');
 
-  const loadDemoScenario = (scenarioId: 'scenario-a' | 'scenario-b' | 'scenario-c') => {
-    const sc = DEMO_SCENARIOS.find((s) => s.id === scenarioId);
-    if (!sc) return;
-    setPatientCode(sc.patient.patientCode);
-    setDisplayName(sc.patient.displayName);
-    setAge(sc.patient.age != null ? String(sc.patient.age) : '');
-    setGestationalAgeWeeks(
-      sc.patient.gestationalAgeWeeks != null ? String(sc.patient.gestationalAgeWeeks) : '',
-    );
-    setGravidity(sc.patient.gravidity != null ? String(sc.patient.gravidity) : '');
-    setParity(sc.patient.parity != null ? String(sc.patient.parity) : '');
-    setVillage(sc.patient.village);
-    setFacilityName(sc.patient.facilityName);
-    setAssignedWorkerName(sc.patient.assignedWorkerName);
+  const loadDemoScenario = useCallback(
+    (scenarioId: 'scenario-a' | 'scenario-b' | 'scenario-c') => {
+      const sc = DEMO_SCENARIOS.find((s) => s.id === scenarioId);
+      if (!sc) return;
+      setPatientCode(sc.patient.patientCode);
+      setDisplayName(sc.patient.displayName);
+      setAge(sc.patient.age != null ? String(sc.patient.age) : '');
+      setGestationalAgeWeeks(
+        sc.patient.gestationalAgeWeeks != null ? String(sc.patient.gestationalAgeWeeks) : '',
+      );
+      setGravidity(sc.patient.gravidity != null ? String(sc.patient.gravidity) : '');
+      setParity(sc.patient.parity != null ? String(sc.patient.parity) : '');
+      setVillage(sc.patient.village);
+      setFacilityName(sc.patient.facilityName);
+      setAssignedWorkerName(sc.patient.assignedWorkerName);
 
-    // Load Voice
-    setVoiceData(sc.voice);
-    setEditableOriginalTranscript(sc.voice.originalTranscript);
-    setEditableEnglishTranscript(sc.voice.normalizedEnglishTranscript);
-    setAudioUrl(createDemoWavDataUrl(3.5, scenarioId === 'scenario-a' ? 290 : 240));
-    setAudioFileName(`${sc.patient.patientCode}_voice_note.wav`);
-    setAudioDuration(sc.voice.durationSeconds ?? 15);
-    setVoiceUploadProgress(100);
+      // Load Voice
+      setVoiceData(sc.voice);
+      setEditableOriginalTranscript(sc.voice.originalTranscript);
+      setEditableEnglishTranscript(sc.voice.normalizedEnglishTranscript);
+      setAudioUrl(createDemoWavDataUrl(3.5, scenarioId === 'scenario-a' ? 290 : 240));
+      setAudioFileName(`${sc.patient.patientCode}_voice_note.wav`);
+      setAudioDuration(sc.voice.durationSeconds ?? 15);
+      setVoiceUploadProgress(100);
 
-    // Load ANC Card image & extraction
-    setAncData(sc.anc);
-    setAncImages(
-      sc.anc.imageUrls.map((url, idx) => ({
-        url,
-        name: `${sc.patient.patientCode}_anc_page_${idx + 1}.jpg`,
-        mime: 'image/jpeg',
-      })),
-    );
-    setActiveImgIdx(0);
-    setImgRotation(0);
-    setImgCropZoom(false);
-    setAncUploadProgress(100);
+      // Load ANC Card image & extraction
+      setAncData(sc.anc);
+      setAncImages(
+        sc.anc.imageUrls.map((url, idx) => ({
+          url,
+          name: `${sc.patient.patientCode}_anc_page_${idx + 1}.jpg`,
+          mime: 'image/jpeg',
+        })),
+      );
+      setActiveImgIdx(0);
+      setImgRotation(0);
+      setImgCropZoom(false);
+      setAncUploadProgress(100);
 
-    // Clear manual overrides so provenance accurately reflects Voice & ANC Card
-    setManualBpSys('');
-    setManualBpDia('');
-    setManualHb('');
-    setManualWeight('');
-    setManualBloodSugar('');
-    setManualTemp('');
-    setConfirmedVitals({});
-    setPipelineError('');
+      // Clear manual overrides so provenance accurately reflects Voice & ANC Card
+      setManualBpSys('');
+      setManualBpDia('');
+      setManualHb('');
+      setManualWeight('');
+      setManualBloodSugar('');
+      setManualTemp('');
+      setConfirmedVitals({});
+      setPipelineError('');
 
-    pushToast(`Loaded ${sc.title}`, 'success', 'All 5 steps are populated and ready to inspect or run.');
-  };
+      pushToast(`Loaded ${sc.title}`, 'success', 'All 5 steps are populated and ready to inspect or run.');
+    },
+    [pushToast],
+  );
 
   useEffect(() => {
     if (presetScenarioId) {
       loadDemoScenario(presetScenarioId);
       clearPresetScenario();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetScenarioId]);
+  }, [presetScenarioId, loadDemoScenario, clearPresetScenario]);
 
   useEffect(() => {
     return () => {
@@ -598,6 +600,7 @@ export function NewAssessmentWizard() {
             <button
               key={s.id}
               type="button"
+              aria-current={isCurrent ? 'step' : undefined}
               onClick={() => setStep(s.id)}
               className="text-left rounded-lg border px-3 py-2.5 transition-colors cursor-pointer"
               style={{
@@ -647,6 +650,9 @@ export function NewAssessmentWizard() {
               <input
                 id="p-code"
                 type="text"
+                required
+                aria-invalid={Boolean(step1Error && patientCode.trim().length < 2)}
+                aria-describedby={step1Error ? 'step1-error-msg' : undefined}
                 value={patientCode}
                 onChange={(e) => setPatientCode(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border text-sm font-mono-tabular"
@@ -792,7 +798,12 @@ export function NewAssessmentWizard() {
           </div>
 
           {step1Error && (
-            <p className="text-xs font-medium" style={{ color: 'var(--triage-emergency-fg)' }}>
+            <p
+              id="step1-error-msg"
+              role="alert"
+              className="text-xs font-medium"
+              style={{ color: 'var(--triage-emergency-fg)' }}
+            >
               {step1Error}
             </p>
           )}
@@ -1671,6 +1682,7 @@ export function NewAssessmentWizard() {
 
           {pipelineError && (
             <div
+              role="alert"
               className="rounded-lg border p-3.5 text-xs"
               style={{
                 backgroundColor: 'var(--triage-emergency-bg)',

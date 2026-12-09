@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Clock, Download, Hospital, Search } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { downloadReferralPdf } from '../lib/pdfExport';
@@ -33,6 +33,12 @@ export function ReferralsView() {
   const [nextStatus, setNextStatus] = useState<ReferralStatus>('Hospital acknowledged');
   const [eventNote, setEventNote] = useState('');
   const [followUpText, setFollowUpText] = useState('');
+
+  useEffect(() => {
+    if (selectedReferralId) {
+      setActiveId(selectedReferralId);
+    }
+  }, [selectedReferralId]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -135,6 +141,7 @@ export function ReferralsView() {
                   <button
                     key={ref.id}
                     type="button"
+                    aria-current={selected ? 'true' : undefined}
                     onClick={() => {
                       setActiveId(ref.id);
                       setNextStatus(

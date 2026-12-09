@@ -169,6 +169,7 @@ export function SettingsView() {
             <button
               key={id}
               type="button"
+              aria-pressed={appearance === id}
               onClick={() => setAppearance(id)}
               className="rounded-lg border p-3.5 flex items-center justify-center gap-2 text-sm font-medium cursor-pointer"
               style={{
@@ -177,7 +178,7 @@ export function SettingsView() {
                 color: appearance === id ? 'var(--accent-soft-fg)' : 'var(--text-primary)',
               }}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4" aria-hidden="true" />
               {label}
             </button>
           ))}
@@ -190,6 +191,7 @@ export function SettingsView() {
               <button
                 key={p.id}
                 type="button"
+                aria-pressed={palette === p.id}
                 onClick={() => setPalette(p.id)}
                 className="text-left rounded-lg border p-4 space-y-2 cursor-pointer"
                 style={{
@@ -198,7 +200,7 @@ export function SettingsView() {
                 }}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="w-4 h-4 rounded-full shrink-0" style={{ backgroundColor: p.swatch }} />
+                  <span className="w-4 h-4 rounded-full shrink-0" style={{ backgroundColor: p.swatch }} aria-hidden="true" />
                   <span className="text-sm font-semibold">{p.label}</span>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -228,6 +230,7 @@ export function SettingsView() {
               <button
                 key={l.id}
                 type="button"
+                aria-pressed={language === l.id}
                 onClick={() => setLanguage(l.id)}
                 className="rounded-lg border py-2.5 px-3 text-sm font-medium cursor-pointer"
                 style={{
@@ -244,50 +247,54 @@ export function SettingsView() {
 
         <div className="pt-3 border-t space-y-4" style={{ borderColor: 'var(--border-subtle)' }}>
           <div className="flex items-center justify-between gap-4">
-            <div>
+            <label htmlFor="setting-simulated-mode" className="cursor-pointer">
               <p className="text-sm font-semibold">Simulated AI Demo Fallback Mode</p>
               <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
                 {geminiServerConfigured
                   ? 'Server Gemini API key detected. Toggle off to run live Gemini multimodal inference, or keep on for deterministic offline demo.'
                   : 'No server Gemini key configured — Simulated Demo Mode is active and clearly labeled in results.'}
               </p>
-            </div>
+            </label>
             <input
+              id="setting-simulated-mode"
               type="checkbox"
-              aria-label="Toggle simulated demo mode"
+              role="switch"
+              aria-checked={useSimulatedMode || !geminiServerConfigured}
               checked={useSimulatedMode || !geminiServerConfigured}
               disabled={!geminiServerConfigured}
               onChange={(e) => setUseSimulatedMode(e.target.checked)}
-              className="w-5 h-5 cursor-pointer"
+              className="w-5 h-5 shrink-0 cursor-pointer"
             />
           </div>
 
           <div className="flex items-center justify-between gap-4">
-            <div>
+            <label htmlFor="setting-materniq" className="cursor-pointer">
               <p className="text-sm font-semibold">MaterniQ Exploratory Risk Analytics Module</p>
               <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
                 Optional K-Means antenatal risk cluster card (Tanzania n=8,817 &amp; UCI n=1,014).
                 Never overrides emergency danger-sign rules.
               </p>
-            </div>
+            </label>
             <input
+              id="setting-materniq"
               type="checkbox"
-              aria-label="Toggle MaterniQ exploratory analytics"
+              role="switch"
+              aria-checked={materniqEnabled}
               checked={materniqEnabled}
               onChange={(e) => setMaterniqEnabled(e.target.checked)}
-              className="w-5 h-5 cursor-pointer"
+              className="w-5 h-5 shrink-0 cursor-pointer"
             />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
+            <label htmlFor="setting-retention-days">
               <p className="text-sm font-semibold">Data Retention Policy</p>
               <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
                 Configure retention window for raw voice recordings and ANC card attachments.
               </p>
-            </div>
+            </label>
             <select
-              aria-label="Data retention period"
+              id="setting-retention-days"
               value={retentionDays}
               onChange={(e) => setRetentionDays(Number(e.target.value))}
               className="px-3 py-2 rounded-lg border text-xs font-mono-tabular"

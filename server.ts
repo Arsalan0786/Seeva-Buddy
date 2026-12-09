@@ -19,9 +19,12 @@ import {
   verifyEvidencePass,
 } from './server/aiPipeline.ts';
 import type {
+  ANCCardExtractionResult,
+  ClinicalRuleDefinition,
   ReferralRecord,
   ReferralStatus,
   TriageAssessmentRecord,
+  VoiceExtractionResult,
 } from './src/types/clinical.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -31,11 +34,24 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '16mb' }));
 
-// Simple per-IP in-memory rate limiter for API endpoints (120 req/min)
+// Security headers compatible with iframe preview hosting
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=()');
+  next();
+});
+
+// Simple per-IP in-memory rate limiter for API endpoints (120 req/min) with periodic cleanup
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 function rateLimit(req: express.Request, res: express.Response, next: express.NextFunction) {
   const ip = req.ip || 'local';
   const now = Date.now();
+  if (rateBuckets.size > 500) {
+    for (const [key, entry] of rateBuckets.entries()) {
+      if (now > entry.resetAt) rateBuckets.delete(key);
+    }
+  }
   const bucket = rateBuckets.get(ip);
   if (!bucket || now > bucket.resetAt) {
     rateBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
@@ -236,9 +252,37 @@ app.post('/api/v1/clinical/verify', async (req, res) => {
   }
 });
 
+const isRecordObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const triageGenerateSchema = z.object({
+  patient: z.object({
+    id: z.string().max(128).optional(),
+    patientCode: z.string().trim().min(2).max(64),
+    displayName: z.string().max(120).optional(),
+    age: z.number().min(10).max(70).nullable().optional(),
+    gestationalAgeWeeks: z.number().min(1).max(46).nullable().optional(),
+    facilityName: z.string().max(160).optional(),
+    assignedWorkerName: z.string().max(120).optional(),
+    assessmentDate: z.string().max(32).optional(),
+  }),
+  voiceData: z.custom<VoiceExtractionResult>(isRecordObject).nullable().optional(),
+  ancData: z.custom<ANCCardExtractionResult>(isRecordObject).nullable().optional(),
+  manual: z
+    .custom<Parameters<typeof normalizeClinicalInputs>[0]['manual']>(isRecordObject)
+    .optional(),
+  rules: z.array(z.custom<ClinicalRuleDefinition>(isRecordObject)).max(50).optional(),
+  materniqEnabled: z.boolean().optional(),
+  forceSimulated: z.boolean().optional(),
+});
+
 // POST /api/v1/triage/generate — Full orchestrated pipeline (Services 3 -> 4 -> 5 -> 6 + MaterniQ)
 app.post('/api/v1/triage/generate', async (req, res) => {
   try {
+    const parsedReq = triageGenerateSchema.safeParse(req.body);
+    if (!parsedReq.success) {
+      return res.status(400).json({ error: 'Invalid triage assessment payload. Ensure Patient ID and valid vital ranges are provided.' });
+    }
     const {
       patient,
       voiceData,
@@ -247,11 +291,7 @@ app.post('/api/v1/triage/generate', async (req, res) => {
       rules,
       materniqEnabled = true,
       forceSimulated = false,
-    } = req.body ?? {};
-
-    if (!patient?.patientCode) {
-      return res.status(400).json({ error: 'Patient code is required to run triage assessment.' });
-    }
+    } = parsedReq.data;
 
     // 1. Service 3: Normalize clinical values
     const normalized = normalizeClinicalInputs({
@@ -348,17 +388,18 @@ app.post('/api/v1/triage/generate', async (req, res) => {
 
 // Assessments REST endpoints
 app.post('/api/v1/assessments', (req, res) => {
-  const body = req.body as TriageAssessmentRecord;
-  if (!body?.id || !body?.patientCode) {
+  const body = req.body as Partial<TriageAssessmentRecord> | undefined;
+  if (typeof body?.id !== 'string' || !body.id.trim() || typeof body?.patientCode !== 'string' || !body.patientCode.trim()) {
     return res.status(400).json({ error: 'Assessment id and patientCode are required.' });
   }
-  const existingIdx = serverAssessments.findIndex((a) => a.id === body.id);
+  const assessment = body as TriageAssessmentRecord;
+  const existingIdx = serverAssessments.findIndex((a) => a.id === assessment.id);
   if (existingIdx >= 0) {
-    serverAssessments[existingIdx] = body;
+    serverAssessments[existingIdx] = assessment;
   } else {
-    serverAssessments.unshift(body);
+    serverAssessments.unshift(assessment);
   }
-  return res.status(201).json(body);
+  return res.status(201).json(assessment);
 });
 
 app.get('/api/v1/assessments', (_req, res) => {
@@ -379,8 +420,9 @@ app.post('/api/v1/referrals', (req, res) => {
   }
   const nowIso = new Date().toISOString();
   const data = parsed.data;
+  const referralId = data.id || `ref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const referral: ReferralRecord = {
-    id: data.id || `ref-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: referralId,
     assessmentId: data.assessmentId,
     patientId: data.patientId,
     patientCode: data.patientCode,
@@ -404,7 +446,7 @@ app.post('/api/v1/referrals', (req, res) => {
     events: [
       {
         id: `ev-${Date.now()}`,
-        referralId: data.id || `ref-${Date.now()}`,
+        referralId,
         fromStatus: 'Created',
         toStatus: 'Referred',
         actorName: data.responsibleWorker,
@@ -474,6 +516,21 @@ app.get('/api/v1/analytics/overview', (_req, res) => {
     triageDistribution,
   });
 });
+
+// Clean JSON syntax error handler so malformed JSON returns 400 JSON instead of HTML 500
+app.use(
+  (
+    err: unknown,
+    _req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) => {
+    if (err instanceof SyntaxError && 'status' in err) {
+      return res.status(400).json({ error: 'Malformed JSON request body.' });
+    }
+    return next(err);
+  },
+);
 
 async function startServer() {
   const PORT = Number(process.env.PORT || 3000);

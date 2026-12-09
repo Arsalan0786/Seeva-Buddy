@@ -22,8 +22,8 @@
   --border-strong: #cbd5e1;
 
   --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-secondary: #334155;
+  --text-muted: #526074;
 
   --accent-primary: #1d4ed8;
   --accent-primary-hover: #1e40af;
@@ -74,8 +74,8 @@
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
 
-  --accent-primary: #3b82f6;
-  --accent-primary-hover: #60a5fa;
+  --accent-primary: #60a5fa;
+  --accent-primary-hover: #93c5fd;
   --accent-primary-fg: #0b1120;
   --accent-secondary: #38bdf8;
   --accent-soft: rgba(59, 130, 246, 0.14);
@@ -118,8 +118,8 @@
   --border-strong: #c2d4cf;
 
   --text-primary: #0f201d;
-  --text-secondary: #3f5752;
-  --text-muted: #5c746f;
+  --text-secondary: #324a45;
+  --text-muted: #48605b;
 
   --accent-primary: #0f766e;
   --accent-primary-hover: #115e59;
@@ -162,8 +162,8 @@
   --border-strong: #cbd0e2;
 
   --text-primary: #111322;
-  --text-secondary: #474d66;
-  --text-muted: #697089;
+  --text-secondary: #3b4159;
+  --text-muted: #525872;
 
   --accent-primary: #4338ca;
   --accent-primary-hover: #3730a3;
@@ -224,14 +224,52 @@ h1, h2, h3, h4, .font-display {
   text-wrap: balance;
 }
 
-/* Focus visibility */
+/* Accessible Skip-to-Content Link */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 1rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  background-color: var(--accent-primary);
+  color: var(--accent-primary-fg);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+  transition: top 120ms ease-out;
+}
+.skip-link:focus {
+  top: 1rem;
+  outline: 3px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+/* Focus visibility (WCAG 2.4.7 / 2.4.11) */
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+[role="tab"]:focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--accent-ring);
+}
+
+main[tabindex="-1"]:focus {
+  outline: none;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border-subtle: #94a3b8;
+    --border-strong: #475569;
+  }
+  .dark {
+    --border-subtle: #475569;
+    --border-strong: #94a3b8;
+  }
 }
 
 /* Print styling for Hospital Referral Notes */
