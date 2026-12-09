@@ -13,6 +13,11 @@
         },
         "facilityName": { "type": "string", "maxLength": 160 },
         "preferredLanguage": { "type": "string", "enum": ["en", "hi", "pa"] },
+        "photoUrl": { "type": "string", "maxLength": 512, "pattern": "^https://.*$" },
+        "avatarAccent": {
+          "type": "string",
+          "enum": ["clinical-blue", "healthcare-teal", "modern-indigo", "emerald", "amber", "slate"]
+        },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

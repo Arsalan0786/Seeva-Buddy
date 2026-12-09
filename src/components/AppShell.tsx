@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { t } from '../i18n/translations';
+import { UserAvatar } from './UserAvatar';
 import type { AppLanguage, AppRoute, AppearanceMode } from '../types/clinical';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -191,13 +192,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="p-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-          {!collapsed && user && (
-            <div className="px-2 py-2 mb-1">
-              <p className="text-xs font-semibold truncate">{user.displayName}</p>
-              <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
-                {user.role} · {user.facilityName}
-              </p>
-            </div>
+          {user && (
+            <button
+              type="button"
+              onClick={() => navigate('settings')}
+              title={collapsed ? `${user.displayName} — Profile & Settings` : 'Manage profile picture & settings'}
+              aria-label="Open profile picture and account settings"
+              className={`w-full flex items-center ${
+                collapsed ? 'justify-center px-1' : 'gap-2.5 px-2'
+              } py-2 mb-1 rounded-lg text-left transition-colors hover:opacity-90 cursor-pointer`}
+              style={{ backgroundColor: route === 'settings' ? 'var(--accent-soft)' : 'transparent' }}
+            >
+              <UserAvatar
+                displayName={user.displayName}
+                photoUrl={user.photoUrl}
+                avatarAccent={user.avatarAccent}
+                size="sm"
+                decorative
+              />
+              {!collapsed && (
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold truncate">{user.displayName}</p>
+                  <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+                    {user.role} · {user.facilityName}
+                  </p>
+                </div>
+              )}
+            </button>
           )}
           <button
             type="button"
@@ -277,14 +298,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 );
               })}
             </nav>
-            <div className="p-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="p-3 border-t space-y-1" style={{ borderColor: 'var(--border-subtle)' }}>
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => handleNavClick('settings')}
+                  aria-label="Open profile picture and account settings"
+                  className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left cursor-pointer"
+                >
+                  <UserAvatar
+                    displayName={user.displayName}
+                    photoUrl={user.photoUrl}
+                    avatarAccent={user.avatarAccent}
+                    size="sm"
+                    decorative
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold truncate">{user.displayName}</p>
+                    <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+                      {user.role}
+                    </p>
+                  </div>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={signOutUser}
                 className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium cursor-pointer"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-4 h-4" aria-hidden="true" />
                 {t(language, 'signOut')}
               </button>
             </div>
@@ -312,6 +355,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
+            {user && (
+              <button
+                type="button"
+                onClick={() => navigate('settings')}
+                aria-label="Edit profile picture and account settings"
+                title="Profile picture & account settings"
+                className="rounded-full shrink-0 cursor-pointer transition-opacity hover:opacity-85"
+              >
+                <UserAvatar
+                  displayName={user.displayName}
+                  photoUrl={user.photoUrl}
+                  avatarAccent={user.avatarAccent}
+                  size="sm"
+                  decorative
+                />
+              </button>
+            )}
             <div className="min-w-0">
               <p className="text-sm font-semibold truncate">
                 {user ? `${user.displayName} · ${user.role}` : 'Maternal Triage Workspace'}

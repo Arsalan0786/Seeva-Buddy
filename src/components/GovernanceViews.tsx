@@ -1,19 +1,30 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertOctagon,
   Bell,
   BookOpen,
+  Camera,
   CheckCheck,
   Monitor,
   Moon,
   RefreshCw,
   ShieldCheck,
   Sun,
+  Trash2,
+  Upload,
   UserPlus,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { t } from '../i18n/translations';
-import type { AppLanguage, AppearanceMode, ColorPalette, WorkerRole } from '../types/clinical';
+import { AVATAR_ACCENTS, cropAndCompressAvatarFile } from '../lib/avatar';
+import { UserAvatar } from './UserAvatar';
+import type {
+  AppLanguage,
+  AppearanceMode,
+  AvatarAccent,
+  ColorPalette,
+  WorkerRole,
+} from '../types/clinical';
 
 export function NotificationsView() {
   const { notifications, markNotificationRead, markAllNotificationsRead, navigate } = useApp();
@@ -98,6 +109,9 @@ export function NotificationsView() {
 
 export function SettingsView() {
   const {
+    user,
+    updateUserProfile,
+    pushToast,
     appearance,
     setAppearance,
     palette,
@@ -113,6 +127,58 @@ export function SettingsView() {
     setRetentionDays,
     resetDemoData,
   } = useApp();
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState(user?.displayName ?? '');
+
+  useEffect(() => {
+    setNameDraft(user?.displayName ?? '');
+  }, [user?.displayName]);
+
+  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarError(null);
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await cropAndCompressAvatarFile(file, 256);
+      updateUserProfile({ photoUrl: dataUrl });
+      pushToast('Profile picture updated', 'success', 'Cropped and saved to your workspace profile.');
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Unable to process the selected photo.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    setAvatarError(null);
+    updateUserProfile({ photoUrl: null });
+    pushToast('Profile picture removed', 'info', 'Reverted to your initials avatar.');
+  };
+
+  const handleUseGooglePhoto = () => {
+    if (!user?.googlePhotoUrl) return;
+    setAvatarError(null);
+    updateUserProfile({ photoUrl: user.googlePhotoUrl });
+    pushToast('Restored Google profile photo', 'success');
+  };
+
+  const handleAccentSelect = (accent: AvatarAccent) => {
+    updateUserProfile({ avatarAccent: accent });
+    pushToast('Avatar badge color updated', 'info');
+  };
+
+  const handleSaveDisplayName = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = nameDraft.trim();
+    if (!trimmed) return;
+    updateUserProfile({ displayName: trimmed });
+    pushToast('Profile display name updated', 'success');
+  };
 
   const palettes: Array<{ id: ColorPalette; label: string; desc: string; swatch: string }> = [
     {
@@ -142,10 +208,202 @@ export function SettingsView() {
           {t(language, 'navSettings')}
         </h1>
         <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-          Customize appearance, clinical color palette, interface language, AI pipeline mode, and
-          data-retention governance.
+          Manage your profile picture, appearance, clinical color palette, interface language, AI
+          pipeline mode, and data-retention governance.
         </p>
       </div>
+
+      {/* Profile Picture & Account Identity */}
+      {user && (
+        <section
+          id="profile-picture-section"
+          aria-labelledby="profile-section-heading"
+          className="rounded-xl border p-6 space-y-5"
+          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+        >
+          <div>
+            <h2 id="profile-section-heading" className="font-display text-base font-semibold">
+              Profile &amp; Picture
+            </h2>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              Upload a square headshot (JPG, PNG, or WebP up to 5 MB) or personalize your initials
+              badge color across the workspace.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+            <div className="relative w-20 h-20 shrink-0">
+              <UserAvatar
+                displayName={user.displayName}
+                photoUrl={user.photoUrl}
+                avatarAccent={user.avatarAccent}
+                size="lg"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingPhoto}
+                aria-label="Upload new profile picture"
+                className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full border flex items-center justify-center shadow-xs cursor-pointer transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--accent-primary-fg)',
+                  borderColor: 'var(--bg-surface)',
+                }}
+              >
+                <Camera className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <input
+                ref={fileInputRef}
+                id="profile-photo-input"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handlePhotoFileChange}
+                className="sr-only"
+                aria-label="Choose profile picture file"
+              />
+            </div>
+
+            <div className="flex-1 min-w-0 space-y-3">
+              <div>
+                <p className="text-sm font-semibold truncate">{user.displayName}</p>
+                <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+                  {user.role} · {user.facilityName}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingPhoto}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--accent-primary)',
+                    color: 'var(--accent-primary-fg)',
+                  }}
+                >
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  {uploadingPhoto
+                    ? 'Processing photo...'
+                    : user.photoUrl
+                      ? 'Change Photo'
+                      : 'Upload Photo'}
+                </button>
+
+                {user.googlePhotoUrl && user.photoUrl !== user.googlePhotoUrl && (
+                  <button
+                    type="button"
+                    onClick={handleUseGooglePhoto}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-strong)',
+                    }}
+                  >
+                    Use Google Photo
+                  </button>
+                )}
+
+                {user.photoUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    Remove Photo
+                  </button>
+                )}
+              </div>
+
+              {avatarError && (
+                <p
+                  role="alert"
+                  className="text-xs font-medium px-3 py-2 rounded-lg border"
+                  style={{
+                    backgroundColor: 'var(--triage-emergency-bg)',
+                    borderColor: 'var(--triage-emergency-border)',
+                    color: 'var(--triage-emergency-fg)',
+                  }}
+                >
+                  {avatarError}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div
+            className="pt-4 border-t grid grid-cols-1 md:grid-cols-2 gap-5 items-end"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <form onSubmit={handleSaveDisplayName} className="space-y-1.5">
+              <label htmlFor="profile-display-name" className="block text-xs font-semibold">
+                Display Name
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="profile-display-name"
+                  type="text"
+                  maxLength={120}
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border text-xs"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-strong)',
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={!nameDraft.trim() || nameDraft.trim() === user.displayName}
+                  className="px-3.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-strong)',
+                  }}
+                >
+                  Save Name
+                </button>
+              </div>
+            </form>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold">Initials Avatar Color</p>
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Initials avatar badge colors">
+                {AVATAR_ACCENTS.map((accent) => {
+                  const selected = (user.avatarAccent ?? 'clinical-blue') === accent.id;
+                  return (
+                    <button
+                      key={accent.id}
+                      type="button"
+                      aria-label={`Set initials avatar color to ${accent.label}`}
+                      aria-pressed={selected}
+                      onClick={() => handleAccentSelect(accent.id)}
+                      className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+                      style={{
+                        backgroundColor: accent.bg,
+                        color: accent.fg,
+                        outline: selected ? '2px solid var(--accent-primary)' : 'none',
+                        outlineOffset: '2px',
+                      }}
+                    >
+                      {selected && (
+                        <span className="w-2 h-2 rounded-full bg-white" aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Appearance & Palette Engine */}
       <section
@@ -496,10 +754,33 @@ export function RolesView() {
               {managedUsers.map((u) => (
                 <tr key={u.id}>
                   <td className="px-5 py-3">
-                    <p className="font-semibold">{u.name}</p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      {u.email}
-                    </p>
+                    <div className="flex items-center gap-3">
+                      <UserAvatar
+                        displayName={u.name}
+                        photoUrl={
+                          user &&
+                          (u.email.toLowerCase() === user.email.toLowerCase() ||
+                            u.name.toLowerCase() === user.displayName.toLowerCase())
+                            ? user.photoUrl
+                            : null
+                        }
+                        avatarAccent={
+                          user &&
+                          (u.email.toLowerCase() === user.email.toLowerCase() ||
+                            u.name.toLowerCase() === user.displayName.toLowerCase())
+                            ? user.avatarAccent
+                            : 'slate'
+                        }
+                        size="xs"
+                        decorative
+                      />
+                      <div className="min-w-0">
+                        <p className="font-semibold truncate">{u.name}</p>
+                        <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+                          {u.email}
+                        </p>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-xs">{u.facility}</td>
                   <td className="px-4 py-3">

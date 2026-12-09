@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { DEFAULT_CLINICAL_RULES } from '../clinical/rulesEngine';
 import { createInitialDemoState } from '../data/demoScenarios';
 import {
+  loadUserProfileFromFirestore,
   persistAssessmentToFirestore,
   persistPatientToFirestore,
   persistReferralToFirestore,
@@ -9,13 +10,20 @@ import {
   signOutFirebase,
   subscribeAuth,
   updateReferralStatusInFirestore,
+  updateUserProfileInFirestore,
 } from '../lib/firebase';
+import {
+  isSafeAvatarSrc,
+  loadStoredProfilePrefs,
+  saveStoredProfilePrefs,
+} from '../lib/avatar';
 import type {
   AppLanguage,
   AppNotification,
   AppRoute,
   AppearanceMode,
   AuditLogEntry,
+  AvatarAccent,
   ClinicalRuleDefinition,
   ColorPalette,
   PatientRecord,
@@ -66,6 +74,11 @@ interface AppContextValue {
   signInGoogleAccount: () => Promise<void>;
   signOutUser: () => Promise<void>;
   setActiveRole: (role: WorkerRole) => void;
+  updateUserProfile: (updates: {
+    displayName?: string;
+    photoUrl?: string | null;
+    avatarAccent?: AvatarAccent;
+  }) => void;
 
   // Clinical Data
   patients: PatientRecord[];
@@ -199,20 +212,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     'scenario-a' | 'scenario-b' | 'scenario-c' | null
   >(null);
 
-  const [user, setUser] = useState<UserProfile | null>(
-    autostart
-      ? {
-          uid: 'demo-worker-01',
-          displayName: 'Sunita Kaur',
-          email: 'sunita.anm@demo.health.in',
-          role: 'ANM / Nurse',
-          facilityName: 'PHC Raikot Rural',
-          district: 'Ludhiana, Punjab',
-          preferredLanguage: 'en',
-          isDemoAccount: true,
-        }
-      : null,
+  const buildDemoUser = useCallback(
+    (role: WorkerRole = 'ANM / Nurse', customName?: string, facility?: string): UserProfile => {
+      const uid = 'demo-worker-01';
+      const saved = loadStoredProfilePrefs(uid);
+      return {
+        uid,
+        displayName:
+          customName?.trim() ||
+          saved.displayName ||
+          (role === 'Medical Officer' ? 'Dr. R. Malhotra' : 'Sunita Kaur'),
+        email: 'sunita.anm@demo.health.in',
+        role,
+        facilityName: facility?.trim() || 'PHC Raikot Rural',
+        district: 'Ludhiana, Punjab',
+        preferredLanguage: language,
+        photoUrl: saved.photoUrl ?? null,
+        avatarAccent: saved.avatarAccent ?? 'clinical-blue',
+        isDemoAccount: true,
+      };
+    },
+    [language],
   );
+
+  const [user, setUser] = useState<UserProfile | null>(() => {
+    if (!autostart) return null;
+    const saved = loadStoredProfilePrefs('demo-worker-01');
+    return {
+      uid: 'demo-worker-01',
+      displayName: saved.displayName || 'Sunita Kaur',
+      email: 'sunita.anm@demo.health.in',
+      role: 'ANM / Nurse',
+      facilityName: 'PHC Raikot Rural',
+      district: 'Ludhiana, Punjab',
+      preferredLanguage: 'en',
+      photoUrl: saved.photoUrl ?? null,
+      avatarAccent: saved.avatarAccent ?? 'clinical-blue',
+      isDemoAccount: true,
+    };
+  });
 
   const initial = useMemo(() => loadSavedWorkspace(), []);
   const [patients, setPatients] = useState<PatientRecord[]>(initial.patients);
@@ -309,9 +347,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsub = subscribeAuth((fbUser) => {
       if (fbUser) {
+        const localSaved = loadStoredProfilePrefs(fbUser.uid);
+        const googlePhoto = isSafeAvatarSrc(fbUser.photoURL) ? fbUser.photoURL : null;
+        const resolvedPhoto =
+          localSaved.photoUrl !== undefined ? localSaved.photoUrl : googlePhoto;
         setUser({
           uid: fbUser.uid,
-          displayName: fbUser.displayName || 'Healthcare Worker',
+          displayName: localSaved.displayName || fbUser.displayName || 'Healthcare Worker',
           email: fbUser.email || '',
           role:
             fbUser.email === 'sheikharsalan8146@gmail.com'
@@ -320,8 +362,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           facilityName: 'PHC Raikot Rural',
           district: 'Ludhiana, Punjab',
           preferredLanguage: language,
+          photoUrl: resolvedPhoto,
+          googlePhotoUrl: googlePhoto,
+          avatarAccent: localSaved.avatarAccent ?? 'clinical-blue',
           isDemoAccount: false,
         });
+        loadUserProfileFromFirestore(fbUser.uid)
+          .then((remote) => {
+            if (!remote) return;
+            setUser((prev) => {
+              if (!prev || prev.uid !== fbUser.uid) return prev;
+              const nextPhoto =
+                localSaved.photoUrl !== undefined
+                  ? localSaved.photoUrl
+                  : remote.photoUrl !== undefined
+                    ? remote.photoUrl
+                    : prev.photoUrl;
+              return {
+                ...prev,
+                displayName: localSaved.displayName || remote.displayName || prev.displayName,
+                photoUrl: nextPhoto,
+                avatarAccent: localSaved.avatarAccent || remote.avatarAccent || prev.avatarAccent,
+              };
+            });
+          })
+          .catch(() => undefined);
       }
     });
     return unsub;
@@ -346,47 +411,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         !user &&
         !['landing', 'login', 'register', 'forgot-password'].includes(nextRoute)
       ) {
-        setUser({
-          uid: 'demo-worker-01',
-          displayName: 'Sunita Kaur',
-          email: 'sunita.anm@demo.health.in',
-          role: 'ANM / Nurse',
-          facilityName: 'PHC Raikot Rural',
-          district: 'Ludhiana, Punjab',
-          preferredLanguage: language,
-          isDemoAccount: true,
-        });
+        setUser(buildDemoUser('ANM / Nurse'));
       }
       setRoute(nextRoute);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [language, user],
+    [buildDemoUser, user],
   );
 
   const enterDemoMode = useCallback(
     (role: WorkerRole = 'ANM / Nurse', customName?: string, facility?: string) => {
-      setUser({
-        uid: 'demo-worker-01',
-        displayName: customName?.trim() || (role === 'Medical Officer' ? 'Dr. R. Malhotra' : 'Sunita Kaur'),
-        email: 'demo.worker@triagebridge.org',
-        role,
-        facilityName: facility?.trim() || 'PHC Raikot Rural',
-        district: 'Ludhiana, Punjab',
-        preferredLanguage: language,
-        isDemoAccount: true,
-      });
+      setUser(buildDemoUser(role, customName, facility));
       setRoute('dashboard');
       pushToast(`Entered demo workspace as ${role}`, 'success');
     },
-    [language, pushToast],
+    [buildDemoUser, pushToast],
   );
 
   const signInGoogleAccount = useCallback(async () => {
     try {
       const fbUser = await signInWithGoogle();
+      const localSaved = loadStoredProfilePrefs(fbUser.uid);
+      const googlePhoto = isSafeAvatarSrc(fbUser.photoURL) ? fbUser.photoURL : null;
+      const resolvedPhoto =
+        localSaved.photoUrl !== undefined ? localSaved.photoUrl : googlePhoto;
       setUser({
         uid: fbUser.uid,
-        displayName: fbUser.displayName || 'Healthcare Worker',
+        displayName: localSaved.displayName || fbUser.displayName || 'Healthcare Worker',
         email: fbUser.email || '',
         role:
           fbUser.email === 'sheikharsalan8146@gmail.com'
@@ -395,6 +446,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         facilityName: 'PHC Raikot Rural',
         district: 'Ludhiana, Punjab',
         preferredLanguage: language,
+        photoUrl: resolvedPhoto,
+        googlePhotoUrl: googlePhoto,
+        avatarAccent: localSaved.avatarAccent ?? 'clinical-blue',
         isDemoAccount: false,
       });
       setRoute('dashboard');
@@ -423,6 +477,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pushToast(`Active role switched to ${role}`, 'info');
     },
     [pushToast],
+  );
+
+  const updateUserProfile = useCallback(
+    (updates: { displayName?: string; photoUrl?: string | null; avatarAccent?: AvatarAccent }) => {
+      if (!user) return;
+      const sanitizedName =
+        typeof updates.displayName === 'string' && updates.displayName.trim()
+          ? updates.displayName.trim().slice(0, 120)
+          : undefined;
+      const sanitizedPhoto =
+        updates.photoUrl === undefined
+          ? undefined
+          : updates.photoUrl === null
+            ? null
+            : isSafeAvatarSrc(updates.photoUrl)
+              ? updates.photoUrl
+              : undefined;
+
+      setUser((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          ...(sanitizedName !== undefined ? { displayName: sanitizedName } : {}),
+          ...(sanitizedPhoto !== undefined ? { photoUrl: sanitizedPhoto } : {}),
+          ...(updates.avatarAccent !== undefined ? { avatarAccent: updates.avatarAccent } : {}),
+        };
+      });
+
+      saveStoredProfilePrefs(user.uid, {
+        ...(sanitizedName !== undefined ? { displayName: sanitizedName } : {}),
+        ...(sanitizedPhoto !== undefined ? { photoUrl: sanitizedPhoto } : {}),
+        ...(updates.avatarAccent !== undefined ? { avatarAccent: updates.avatarAccent } : {}),
+      });
+
+      if (!user.isDemoAccount) {
+        updateUserProfileInFirestore({
+          displayName: sanitizedName,
+          photoUrl: sanitizedPhoto,
+          avatarAccent: updates.avatarAccent,
+        }).catch(() => undefined);
+      }
+    },
+    [user],
   );
 
   const saveCompletedAssessment = useCallback(
@@ -774,6 +871,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         signInGoogleAccount,
         signOutUser,
         setActiveRole,
+        updateUserProfile,
         patients,
         assessments,
         referrals,

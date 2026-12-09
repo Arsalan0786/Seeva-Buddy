@@ -10,6 +10,7 @@ import {
 import {
   collection,
   doc,
+  getDoc,
   getDocFromServer,
   getDocs,
   getFirestore,
@@ -21,7 +22,13 @@ import {
   where,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { PatientRecord, ReferralRecord, TriageAssessmentRecord, WorkerRole } from '../types/clinical';
+import type {
+  AvatarAccent,
+  PatientRecord,
+  ReferralRecord,
+  TriageAssessmentRecord,
+  WorkerRole,
+} from '../types/clinical';
 
 export enum OperationType {
   CREATE = 'create',
@@ -98,6 +105,10 @@ export async function signInWithGoogle(): Promise<User> {
   // Sync non-PII user profile & isolated PII private doc
   if (user.emailVerified) {
     try {
+      const safeHttpsPhoto =
+        user.photoURL && /^https:\/\/[^\s]+$/i.test(user.photoURL) && user.photoURL.length <= 512
+          ? user.photoURL
+          : null;
       await setDoc(
         doc(db, 'users', user.uid),
         {
@@ -106,6 +117,7 @@ export async function signInWithGoogle(): Promise<User> {
           role: 'ANM / Nurse' as WorkerRole,
           facilityName: 'PHC Raikot Rural',
           preferredLanguage: 'en',
+          ...(safeHttpsPhoto ? { photoUrl: safeHttpsPhoto } : {}),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         },
@@ -127,6 +139,62 @@ export async function signInWithGoogle(): Promise<User> {
     }
   }
   return user;
+}
+
+export async function loadUserProfileFromFirestore(uid: string): Promise<{
+  displayName?: string;
+  photoUrl?: string | null;
+  avatarAccent?: AvatarAccent;
+} | null> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || user.uid !== uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      displayName: typeof data.displayName === 'string' ? data.displayName : undefined,
+      photoUrl: typeof data.photoUrl === 'string' || data.photoUrl === null ? data.photoUrl : undefined,
+      avatarAccent: typeof data.avatarAccent === 'string' ? (data.avatarAccent as AvatarAccent) : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function updateUserProfileInFirestore(updates: {
+  displayName?: string;
+  photoUrl?: string | null;
+  avatarAccent?: AvatarAccent;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof updates.displayName === 'string' && updates.displayName.trim()) {
+    payload.displayName = updates.displayName.trim().slice(0, 120);
+  }
+  if (updates.avatarAccent) {
+    payload.avatarAccent = updates.avatarAccent;
+  }
+  // Never store base64 blobs in Firestore; only sync null or validated https:// URLs <= 512 chars
+  if (updates.photoUrl === null) {
+    payload.photoUrl = null;
+  } else if (
+    typeof updates.photoUrl === 'string' &&
+    /^https:\/\/[^\s]+$/i.test(updates.photoUrl) &&
+    updates.photoUrl.length <= 512
+  ) {
+    payload.photoUrl = updates.photoUrl;
+  }
+  if (Object.keys(payload).length <= 1) return;
+  const path = `users/${user.uid}`;
+  try {
+    await updateDoc(doc(db, 'users', user.uid), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
 export async function signOutFirebase(): Promise<void> {

@@ -63,6 +63,14 @@ export type AppRoute =
   | 'roles'
   | 'guidelines';
 
+export type AvatarAccent =
+  | 'clinical-blue'
+  | 'healthcare-teal'
+  | 'modern-indigo'
+  | 'emerald'
+  | 'amber'
+  | 'slate';
+
 export interface UserProfile {
   uid: string;
   displayName: string;
@@ -71,6 +79,9 @@ export interface UserProfile {
   facilityName: string;
   district: string;
   preferredLanguage: AppLanguage;
+  photoUrl?: string | null;
+  googlePhotoUrl?: string | null;
+  avatarAccent?: AvatarAccent;
   isDemoAccount?: boolean;
 }
 
