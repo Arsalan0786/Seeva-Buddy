@@ -1,0 +1,346 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'sheikharsalan8146@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTriageCategory(val) {
+      return val in ['EMERGENCY', 'URGENT', 'ROUTINE', 'INSUFFICIENT_INFORMATION'];
+    }
+
+    function isValidReferralStatus(val) {
+      return val in [
+        'Draft',
+        'Awaiting clinician review',
+        'Referred',
+        'Hospital acknowledged',
+        'Patient received',
+        'Assessment completed',
+        'Follow-up required'
+      ];
+    }
+
+    function isValidWorkerRole(val) {
+      return val in ['ASHA Worker', 'ANM / Nurse', 'Medical Officer', 'Hospital Administrator'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'facilityName', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'facilityName', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == request.auth.uid && data.uid.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role is string && isValidWorkerRole(data.role) &&
+        data.facilityName is string && data.facilityName.size() >= 1 && data.facilityName.size() <= 160 &&
+        data.preferredLanguage in ['en', 'hi', 'pa'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+        data.uid is string && data.uid == request.auth.uid && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPatient(data) {
+      return data.keys().hasAll(['ownerId', 'patientCode', 'displayName', 'facilityName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'patientCode', 'displayName', 'age', 'gestationalAgeWeeks',
+          'gravidity', 'parity', 'village', 'facilityName', 'assignedWorkerName',
+          'latestTriageCategory', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.patientCode is string && data.patientCode.size() >= 2 && data.patientCode.size() <= 64 && data.patientCode.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.facilityName is string && data.facilityName.size() >= 1 && data.facilityName.size() <= 160 &&
+        (!('age' in data) || (data.age is number && data.age >= 12 && data.age <= 60)) &&
+        (!('gestationalAgeWeeks' in data) || (data.gestationalAgeWeeks is number && data.gestationalAgeWeeks >= 1 && data.gestationalAgeWeeks <= 45)) &&
+        (!('gravidity' in data) || (data.gravidity is number && data.gravidity >= 1 && data.gravidity <= 20)) &&
+        (!('parity' in data) || (data.parity is number && data.parity >= 0 && data.parity <= 20)) &&
+        (!('village' in data) || (data.village is string && data.village.size() <= 120)) &&
+        (!('assignedWorkerName' in data) || (data.assignedWorkerName is string && data.assignedWorkerName.size() <= 120)) &&
+        (!('latestTriageCategory' in data) || isValidTriageCategory(data.latestTriageCategory)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAssessment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'patientId', 'patientCode', 'triageCategory', 'aiMode',
+          'status', 'facilityName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'patientId', 'patientCode', 'triageCategory', 'aiMode',
+          'status', 'facilityName', 'workerName', 'languageDetected',
+          'originalTranscript', 'normalizedTranscript', 'clinicalSummary',
+          'dangerSignCount', 'unverifiedFlagCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.patientId is string && isValidId(data.patientId) &&
+        data.patientCode is string && data.patientCode.size() >= 2 && data.patientCode.size() <= 64 &&
+        isValidTriageCategory(data.triageCategory) &&
+        data.aiMode in ['gemini', 'simulated_demo'] &&
+        data.status in ['draft', 'completed', 'reviewed'] &&
+        data.facilityName is string && data.facilityName.size() >= 1 && data.facilityName.size() <= 160 &&
+        (!('workerName' in data) || (data.workerName is string && data.workerName.size() <= 120)) &&
+        (!('languageDetected' in data) || (data.languageDetected is string && data.languageDetected.size() <= 64)) &&
+        (!('originalTranscript' in data) || (data.originalTranscript is string && data.originalTranscript.size() <= 4000)) &&
+        (!('normalizedTranscript' in data) || (data.normalizedTranscript is string && data.normalizedTranscript.size() <= 4000)) &&
+        (!('clinicalSummary' in data) || (data.clinicalSummary is string && data.clinicalSummary.size() <= 4000)) &&
+        (!('dangerSignCount' in data) || (data.dangerSignCount is number && data.dangerSignCount >= 0 && data.dangerSignCount <= 50)) &&
+        (!('unverifiedFlagCount' in data) || (data.unverifiedFlagCount is number && data.unverifiedFlagCount >= 0 && data.unverifiedFlagCount <= 50)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll([
+          'ownerId', 'assessmentId', 'patientId', 'patientCode', 'referringFacility',
+          'destinationHospital', 'triageCategory', 'status', 'reasonForReferral', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'assessmentId', 'patientId', 'patientCode', 'referringFacility',
+          'destinationHospital', 'triageCategory', 'status', 'reasonForReferral',
+          'responsibleWorker', 'followUpNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.assessmentId is string && isValidId(data.assessmentId) &&
+        data.patientId is string && isValidId(data.patientId) &&
+        data.patientCode is string && data.patientCode.size() >= 2 && data.patientCode.size() <= 64 &&
+        data.referringFacility is string && data.referringFacility.size() >= 1 && data.referringFacility.size() <= 160 &&
+        data.destinationHospital is string && data.destinationHospital.size() >= 1 && data.destinationHospital.size() <= 160 &&
+        isValidTriageCategory(data.triageCategory) &&
+        isValidReferralStatus(data.status) &&
+        data.reasonForReferral is string && data.reasonForReferral.size() >= 1 && data.reasonForReferral.size() <= 1200 &&
+        (!('responsibleWorker' in data) || (data.responsibleWorker is string && data.responsibleWorker.size() <= 120)) &&
+        (!('followUpNotes' in data) || (data.followUpNotes is string && data.followUpNotes.size() <= 2000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReferralEvent(data, parentReferralId) {
+      return data.keys().hasAll(['ownerId', 'referralId', 'fromStatus', 'toStatus', 'actorName', 'actorRole', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'referralId', 'fromStatus', 'toStatus', 'actorName', 'actorRole', 'note', 'createdAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.referralId is string && data.referralId == parentReferralId &&
+        data.fromStatus is string && data.fromStatus.size() >= 1 && data.fromStatus.size() <= 64 &&
+        data.toStatus is string && data.toStatus.size() >= 1 && data.toStatus.size() <= 64 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 64 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 1000)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['ownerId', 'actorName', 'actorRole', 'action', 'resourceType', 'resourceId', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'actorName', 'actorRole', 'action', 'resourceType', 'resourceId', 'summary', 'createdAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 64 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        data.resourceType is string && data.resourceType.size() >= 1 && data.resourceType.size() <= 64 &&
+        data.resourceId is string && data.resourceId.size() >= 1 && data.resourceId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    // Admin registry
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, write: if false;
+    }
+
+    // User profiles (non-PII)
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().role != 'Hospital Administrator' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'facilityName', 'preferredLanguage', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isVerified() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isAdmin());
+        allow list: if false;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          request.auth.uid == userId &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          request.auth.uid == userId &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // Patients collection
+    match /patients/{patientId} {
+      allow get: if isVerified() && isValidId(patientId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(patientId) &&
+        isValidPatient(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(patientId) &&
+        isValidPatient(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'age', 'gestationalAgeWeeks', 'gravidity', 'parity',
+              'village', 'facilityName', 'assignedWorkerName', 'latestTriageCategory', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(patientId);
+    }
+
+    // Assessments collection
+    match /assessments/{assessmentId} {
+      allow get: if isVerified() && isValidId(assessmentId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(assessmentId) &&
+        isValidAssessment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/patients/$(incoming().patientId));
+      allow update: if isVerified() &&
+        isValidId(assessmentId) &&
+        isValidAssessment(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().patientId == existing().patientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status != 'reviewed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'clinicalSummary', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Referrals collection
+    match /referrals/{referralId} {
+      allow get: if isVerified() && isValidId(referralId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(referralId) &&
+        isValidReferral(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/assessments/$(incoming().assessmentId));
+      allow update: if isVerified() &&
+        isValidId(referralId) &&
+        isValidReferral(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().assessmentId == existing().assessmentId &&
+        incoming().patientId == existing().patientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status != 'Assessment completed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'destinationHospital', 'followUpNotes', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      // Immutable referral lifecycle events subcollection (Master Gate pattern)
+      match /events/{eventId} {
+        allow get: if isVerified() && isValidId(referralId) && isValidId(eventId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/referrals/$(referralId)).data.ownerId == request.auth.uid
+        );
+        allow list: if isVerified() && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/referrals/$(referralId)).data.ownerId == request.auth.uid
+        );
+        allow create: if isVerified() &&
+          isValidId(referralId) &&
+          isValidId(eventId) &&
+          isValidReferralEvent(incoming(), referralId) &&
+          incoming().createdAt == request.time &&
+          get(/databases/$(database)/documents/referrals/$(referralId)).data.ownerId == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // Immutable clinical audit logs
+    match /auditLogs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

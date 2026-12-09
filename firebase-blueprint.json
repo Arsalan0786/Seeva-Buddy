@@ -1,0 +1,203 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated healthcare worker profile and role metadata",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": ["ASHA Worker", "ANM / Nurse", "Medical Officer", "Hospital Administrator"]
+        },
+        "facilityName": { "type": "string", "maxLength": 160 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "hi", "pa"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "facilityName", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for user email and phone",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Pseudonymous maternal patient registration record",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "patientCode": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "age": { "type": "number" },
+        "gestationalAgeWeeks": { "type": "number" },
+        "gravidity": { "type": "number" },
+        "parity": { "type": "number" },
+        "village": { "type": "string", "maxLength": 120 },
+        "facilityName": { "type": "string", "maxLength": 160 },
+        "assignedWorkerName": { "type": "string", "maxLength": 120 },
+        "latestTriageCategory": {
+          "type": "string",
+          "enum": ["EMERGENCY", "URGENT", "ROUTINE", "INSUFFICIENT_INFORMATION"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "patientCode", "displayName", "facilityName", "createdAt", "updatedAt"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Structured maternal triage assessment with provenance, rules evaluation, and evidence verification",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "patientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientCode": { "type": "string", "maxLength": 64 },
+        "triageCategory": {
+          "type": "string",
+          "enum": ["EMERGENCY", "URGENT", "ROUTINE", "INSUFFICIENT_INFORMATION"]
+        },
+        "aiMode": { "type": "string", "enum": ["gemini", "simulated_demo"] },
+        "status": { "type": "string", "enum": ["draft", "completed", "reviewed"] },
+        "facilityName": { "type": "string", "maxLength": 160 },
+        "workerName": { "type": "string", "maxLength": 120 },
+        "languageDetected": { "type": "string", "maxLength": 64 },
+        "originalTranscript": { "type": "string", "maxLength": 4000 },
+        "normalizedTranscript": { "type": "string", "maxLength": 4000 },
+        "clinicalSummary": { "type": "string", "maxLength": 4000 },
+        "dangerSignCount": { "type": "number" },
+        "unverifiedFlagCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "patientId",
+        "patientCode",
+        "triageCategory",
+        "aiMode",
+        "status",
+        "facilityName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Hospital maternal referral tracking document",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "assessmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientCode": { "type": "string", "maxLength": 64 },
+        "referringFacility": { "type": "string", "maxLength": 160 },
+        "destinationHospital": { "type": "string", "maxLength": 160 },
+        "triageCategory": {
+          "type": "string",
+          "enum": ["EMERGENCY", "URGENT", "ROUTINE", "INSUFFICIENT_INFORMATION"]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Draft",
+            "Awaiting clinician review",
+            "Referred",
+            "Hospital acknowledged",
+            "Patient received",
+            "Assessment completed",
+            "Follow-up required"
+          ]
+        },
+        "reasonForReferral": { "type": "string", "maxLength": 1200 },
+        "responsibleWorker": { "type": "string", "maxLength": 120 },
+        "followUpNotes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "assessmentId",
+        "patientId",
+        "patientCode",
+        "referringFacility",
+        "destinationHospital",
+        "triageCategory",
+        "status",
+        "reasonForReferral",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferralEvent": {
+      "title": "ReferralEvent",
+      "description": "Immutable referral status transition audit entry",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "referralId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromStatus": { "type": "string", "maxLength": 64 },
+        "toStatus": { "type": "string", "maxLength": 64 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "note": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "referralId", "fromStatus", "toStatus", "actorName", "actorRole", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit log for triage and referral clinical workflow events",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 120 },
+        "resourceType": { "type": "string", "maxLength": 64 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "actorName", "actorRole", "action", "resourceType", "resourceId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Healthcare worker non-PII profile"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner/admin-only isolated PII record"
+    },
+    "/patients/{patientId}": {
+      "schema": { "$ref": "#/entities/Patient" },
+      "description": "Pseudonymous patient registry records scoped to owner or admin"
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Structured maternal emergency triage assessments"
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/Referral" },
+      "description": "Hospital maternal referral lifecycle records"
+    },
+    "/referrals/{referralId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ReferralEvent" },
+      "description": "Immutable referral audit trail subcollection"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit events for clinical decisions"
+    }
+  }
+}

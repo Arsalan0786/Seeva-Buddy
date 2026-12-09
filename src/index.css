@@ -1,0 +1,260 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   SEEVA BUDDY — DESIGN TOKENS & THEME ENGINE
+   Palettes: clinical-blue | healthcare-teal | modern-indigo
+   Appearance: light | dark (synced via .dark class on <html>)
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --font-display: 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Gurmukhi', system-ui, sans-serif;
+  --font-sans: 'DM Sans', 'Noto Sans Devanagari', 'Noto Sans Gurmukhi', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Default: Theme A — Clinical Blue (Light) */
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-elevated: #ffffff;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --accent-primary: #1d4ed8;
+  --accent-primary-hover: #1e40af;
+  --accent-primary-fg: #ffffff;
+  --accent-secondary: #0284c7;
+  --accent-soft: #eff6ff;
+  --accent-soft-fg: #1e40af;
+  --accent-ring: rgba(29, 78, 216, 0.25);
+
+  /* Clinical Semantic Tokens (accessible contrast in light mode) */
+  --triage-emergency-bg: #fef2f2;
+  --triage-emergency-border: #fecaca;
+  --triage-emergency-fg: #b91c1c;
+  --triage-emergency-solid: #dc2626;
+
+  --triage-urgent-bg: #fff7ed;
+  --triage-urgent-border: #fed7aa;
+  --triage-urgent-fg: #c2410c;
+  --triage-urgent-solid: #ea580c;
+
+  --triage-routine-bg: #eff6ff;
+  --triage-routine-border: #bfdbfe;
+  --triage-routine-fg: #1d4ed8;
+  --triage-routine-solid: #2563eb;
+
+  --triage-insufficient-bg: #f8fafc;
+  --triage-insufficient-border: #cbd5e1;
+  --triage-insufficient-fg: #475569;
+  --triage-insufficient-solid: #64748b;
+
+  --status-verified-bg: #ecfdf5;
+  --status-verified-fg: #047857;
+  --status-review-bg: #fffbeb;
+  --status-review-fg: #b45309;
+}
+
+/* Theme A — Clinical Blue (Dark) */
+.dark,
+.dark[data-palette="clinical-blue"] {
+  --bg-canvas: #0b1120;
+  --bg-surface: #111827;
+  --bg-subtle: #1e293b;
+  --bg-elevated: #172033;
+  --border-subtle: #1f2937;
+  --border-strong: #334155;
+
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --accent-primary: #3b82f6;
+  --accent-primary-hover: #60a5fa;
+  --accent-primary-fg: #0b1120;
+  --accent-secondary: #38bdf8;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --accent-soft-fg: #93c5fd;
+  --accent-ring: rgba(96, 165, 250, 0.35);
+
+  --triage-emergency-bg: rgba(220, 38, 38, 0.14);
+  --triage-emergency-border: rgba(248, 113, 113, 0.35);
+  --triage-emergency-fg: #fca5a5;
+  --triage-emergency-solid: #ef4444;
+
+  --triage-urgent-bg: rgba(234, 88, 12, 0.14);
+  --triage-urgent-border: rgba(251, 146, 60, 0.35);
+  --triage-urgent-fg: #fdba74;
+  --triage-urgent-solid: #f97316;
+
+  --triage-routine-bg: rgba(59, 130, 246, 0.14);
+  --triage-routine-border: rgba(96, 165, 250, 0.35);
+  --triage-routine-fg: #93c5fd;
+  --triage-routine-solid: #3b82f6;
+
+  --triage-insufficient-bg: rgba(148, 163, 184, 0.12);
+  --triage-insufficient-border: rgba(148, 163, 184, 0.3);
+  --triage-insufficient-fg: #cbd5e1;
+  --triage-insufficient-solid: #94a3b8;
+
+  --status-verified-bg: rgba(16, 185, 129, 0.14);
+  --status-verified-fg: #6ee7b7;
+  --status-review-bg: rgba(245, 158, 11, 0.14);
+  --status-review-fg: #fcd34d;
+}
+
+/* Theme B — Healthcare Teal (Light) */
+[data-palette="healthcare-teal"] {
+  --bg-canvas: #fafcfb;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f4;
+  --bg-elevated: #ffffff;
+  --border-subtle: #dde7e4;
+  --border-strong: #c2d4cf;
+
+  --text-primary: #0f201d;
+  --text-secondary: #3f5752;
+  --text-muted: #5c746f;
+
+  --accent-primary: #0f766e;
+  --accent-primary-hover: #115e59;
+  --accent-primary-fg: #ffffff;
+  --accent-secondary: #059669;
+  --accent-soft: #f0fdfa;
+  --accent-soft-fg: #0f766e;
+  --accent-ring: rgba(15, 118, 110, 0.25);
+}
+
+/* Theme B — Healthcare Teal (Dark) */
+.dark[data-palette="healthcare-teal"] {
+  --bg-canvas: #091312;
+  --bg-surface: #0f1d1b;
+  --bg-subtle: #172b28;
+  --bg-elevated: #142522;
+  --border-subtle: #1e3531;
+  --border-strong: #2d4d47;
+
+  --text-primary: #f0fdfa;
+  --text-secondary: #cbd5d3;
+  --text-muted: #8fa9a4;
+
+  --accent-primary: #14b8a6;
+  --accent-primary-hover: #2dd4bf;
+  --accent-primary-fg: #042f2e;
+  --accent-secondary: #34d399;
+  --accent-soft: rgba(20, 184, 166, 0.14);
+  --accent-soft-fg: #5eead4;
+  --accent-ring: rgba(45, 212, 191, 0.35);
+}
+
+/* Theme C — Modern Indigo (Light) */
+[data-palette="modern-indigo"] {
+  --bg-canvas: #f7f8fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eef0f6;
+  --bg-elevated: #ffffff;
+  --border-subtle: #e2e5ef;
+  --border-strong: #cbd0e2;
+
+  --text-primary: #111322;
+  --text-secondary: #474d66;
+  --text-muted: #697089;
+
+  --accent-primary: #4338ca;
+  --accent-primary-hover: #3730a3;
+  --accent-primary-fg: #ffffff;
+  --accent-secondary: #6d28d9;
+  --accent-soft: #eef2ff;
+  --accent-soft-fg: #3730a3;
+  --accent-ring: rgba(67, 56, 202, 0.25);
+}
+
+/* Theme C — Modern Indigo (Dark) */
+.dark[data-palette="modern-indigo"] {
+  --bg-canvas: #0c0e1a;
+  --bg-surface: #131626;
+  --bg-subtle: #1d2136;
+  --bg-elevated: #181c30;
+  --border-subtle: #232842;
+  --border-strong: #353c5e;
+
+  --text-primary: #f5f7ff;
+  --text-secondary: #c7cde3;
+  --text-muted: #939bb8;
+
+  --accent-primary: #818cf8;
+  --accent-primary-hover: #a5b4fc;
+  --accent-primary-fg: #0c0e1a;
+  --accent-secondary: #a78bfa;
+  --accent-soft: rgba(129, 140, 248, 0.14);
+  --accent-soft-fg: #c7d2fe;
+  --accent-ring: rgba(129, 140, 248, 0.35);
+}
+
+html {
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  scroll-behavior: smooth;
+}
+
+.dark body {
+  letter-spacing: 0.008em;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Focus visibility */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* Print styling for Hospital Referral Notes */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .print-surface {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

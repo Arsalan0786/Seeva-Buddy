@@ -1,0 +1,6 @@
+{
+  "name": "Seeva Buddy",
+  "description": "From frontline observations to faster, safer maternal care. Multimodal AI triage, deterministic WHO/MoHFW clinical rules, evidence verification, and hospital referral management for frontline maternal healthcare workers.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
